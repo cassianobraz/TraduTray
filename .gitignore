@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+/bin/
+/dist/
+/.gocache/
+*.syso
+!cmd/tradutray/tradutray_windows_amd64.syso
