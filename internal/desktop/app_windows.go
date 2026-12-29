@@ -28,6 +28,7 @@ const (
 	popupHeight    = 510
 	popupScreenGap = 16
 	defaultDPI     = 96
+	popupMotionMS  = 180
 )
 
 //go:embed assets/tradutray.png
@@ -127,50 +128,54 @@ func newTranslatorWindow(settings config.Settings, brandImage walk.Image) (*walk
 	if settings.DeepLAuthKey == "" {
 		statusText = "Add DEEPL_AUTH_KEY to your .env file to enable translation."
 	}
+	switchDirection := func() {
+		from, to = to, from
+		_ = sourceLabel.SetText(languageName(from))
+		_ = targetLabel.SetText(languageName(to))
+		_ = output.SetText("")
+		_ = statusLabel.SetText("Ready to translate")
+	}
 
 	windowDefinition := declarative.MainWindow{
 		AssignTo:   &window,
 		Title:      "TraduTray",
 		Size:       declarative.Size{Width: popupWidth, Height: popupHeight},
-		MinSize:    declarative.Size{Width: 480, Height: 390},
+		MinSize:    declarative.Size{Width: 440, Height: 340},
 		Font:       declarative.Font{Family: "Segoe UI", PointSize: 10},
 		Background: declarative.SolidColorBrush{Color: walk.RGB(238, 245, 249)},
 		Visible:    false,
-		Layout:     declarative.VBox{Margins: declarative.Margins{Left: 22, Top: 18, Right: 22, Bottom: 16}, Spacing: 12},
+		Layout:     declarative.VBox{Margins: declarative.Margins{Left: 20, Top: 16, Right: 20, Bottom: 14}, Spacing: 10},
 		Children: []declarative.Widget{
 			declarative.GradientComposite{
-				Color1:  walk.RGB(51, 47, 193),
-				Color2:  walk.RGB(0, 181, 211),
-				MinSize: declarative.Size{Height: 76},
-				Layout:  declarative.HBox{Margins: declarative.Margins{Left: 16, Top: 12, Right: 12, Bottom: 12}, Spacing: 12},
+				Color1:  walk.RGB(24, 52, 61),
+				Color2:  walk.RGB(31, 111, 108),
+				MinSize: declarative.Size{Height: 68},
+				MaxSize: declarative.Size{Height: 68},
+				Layout:  declarative.HBox{Margins: declarative.Margins{Left: 14, Top: 8, Right: 10, Bottom: 8}, Spacing: 10},
 				Children: []declarative.Widget{
-					declarative.ImageView{Image: brandImage, Mode: declarative.ImageViewModeZoom, MinSize: declarative.Size{Width: 50, Height: 50}},
+					declarative.ImageView{Image: brandImage, Mode: declarative.ImageViewModeZoom, MinSize: declarative.Size{Width: 50, Height: 50}, MaxSize: declarative.Size{Width: 50, Height: 50}},
 					declarative.Composite{
 						StretchFactor: 1,
 						Layout:        declarative.VBox{Spacing: 3},
 						Children: []declarative.Widget{
-							declarative.Label{Text: "TraduTray", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 21}, TextColor: walk.RGB(255, 255, 255)},
-							declarative.Label{Text: "Traduza com rapidez, sem sair do que está fazendo.", Font: declarative.Font{Family: "Segoe UI", PointSize: 10}, TextColor: walk.RGB(241, 255, 255)},
+							declarative.Label{Text: "TraduTray", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 18}, TextColor: walk.RGB(255, 255, 255)},
+							declarative.Label{Text: "Traduza sem interromper seu fluxo.", Font: declarative.Font{Family: "Segoe UI", PointSize: 9}, TextColor: walk.RGB(215, 236, 233)},
 						},
 					},
 					declarative.PushButton{Text: "History  ·  Ctrl+H", AssignTo: &historyButton, OnClicked: func() {}},
-					declarative.PushButton{Text: "Hide (Esc)", OnClicked: func() { window.Hide() }},
+					declarative.PushButton{Text: "Hide (Esc)", OnClicked: func() { hidePopup(window) }},
 				},
 			},
 			declarative.GradientComposite{
 				AssignTo: &languagePanel,
-				Color1:   walk.RGB(190, 255, 231),
-				Color2:   walk.RGB(120, 226, 255),
-				MinSize:  declarative.Size{Height: 46},
-				Layout:   declarative.HBox{Margins: declarative.Margins{Left: 12, Top: 5, Right: 12, Bottom: 5}, Spacing: 10},
+				Color1:   walk.RGB(226, 239, 236),
+				Color2:   walk.RGB(216, 233, 230),
+				MinSize:  declarative.Size{Height: 42},
+				Layout:   declarative.HBox{Margins: declarative.Margins{Left: 12, Top: 4, Right: 12, Bottom: 4}, Spacing: 10},
 				Children: []declarative.Widget{
 					declarative.Label{AssignTo: &sourceLabel, Text: languageName(from), Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 11}, TextColor: walk.RGB(18, 83, 76), StretchFactor: 1},
 					declarative.PushButton{Text: "⇄  Tab", MinSize: declarative.Size{Width: 68}, OnClicked: func() {
-						from, to = to, from
-						_ = sourceLabel.SetText(languageName(from))
-						_ = targetLabel.SetText(languageName(to))
-						_ = output.SetText("")
-						_ = statusLabel.SetText("Ready to translate")
+						switchDirection()
 					}},
 					declarative.Label{AssignTo: &targetLabel, Text: languageName(to), Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 11}, TextColor: walk.RGB(18, 83, 76), StretchFactor: 1},
 				},
@@ -199,10 +204,10 @@ func newTranslatorWindow(settings config.Settings, brandImage walk.Image) (*walk
 					},
 				},
 			},
-			declarative.Composite{AssignTo: &historyPanel, Visible: false, StretchFactor: 1, Background: declarative.SolidColorBrush{Color: walk.RGB(255, 255, 255)}, Layout: declarative.VBox{Margins: declarative.Margins{Left: 14, Top: 12, Right: 14, Bottom: 12}, Spacing: 8}, Children: []declarative.Widget{
-				declarative.Label{Text: "Histórico desta sessão", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 13}, TextColor: walk.RGB(25, 56, 73)},
-				declarative.Label{AssignTo: &historyEmpty, Text: "As traduções concluídas nesta sessão aparecerão aqui.", Font: declarative.Font{Family: "Segoe UI", PointSize: 11}, TextColor: walk.RGB(80, 105, 118)},
-				declarative.ListBox{AssignTo: &historyList, StretchFactor: 1, Background: declarative.SolidColorBrush{Color: walk.RGB(246, 250, 252)}, Font: declarative.Font{Family: "Segoe UI", PointSize: 11}},
+			declarative.Composite{AssignTo: &historyPanel, Visible: false, StretchFactor: 1, Background: declarative.SolidColorBrush{Color: walk.RGB(255, 255, 255)}, Layout: declarative.VBox{Margins: declarative.Margins{Left: 12, Top: 8, Right: 12, Bottom: 8}, Spacing: 4}, Children: []declarative.Widget{
+				declarative.Label{Text: "Histórico desta sessão", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 14}, TextColor: walk.RGB(25, 56, 73)},
+				declarative.Label{AssignTo: &historyEmpty, Text: "Suas traduções recentes aparecem aqui.", Font: declarative.Font{Family: "Segoe UI", PointSize: 11}, TextColor: walk.RGB(98, 119, 127)},
+				declarative.ListBox{AssignTo: &historyList, StretchFactor: 1, Background: declarative.SolidColorBrush{Color: walk.RGB(246, 250, 252)}, Font: declarative.Font{Family: "Segoe UI", PointSize: 10}},
 			}},
 			declarative.Composite{
 				Layout: declarative.HBox{Spacing: 10},
@@ -278,6 +283,7 @@ func newTranslatorWindow(settings config.Settings, brandImage walk.Image) (*walk
 		}()
 	}
 	showHistory := func() {
+		bounds := window.BoundsPixels()
 		show := !historyPanel.Visible()
 		historyPanel.SetVisible(show)
 		editorPanel.SetVisible(!show)
@@ -288,6 +294,7 @@ func newTranslatorWindow(settings config.Settings, brandImage walk.Image) (*walk
 		} else {
 			_ = historyButton.SetText("History  ·  Ctrl+H")
 		}
+		_ = window.SetBoundsPixels(bounds)
 	}
 	historyButton.Clicked().Attach(showHistory)
 	addShortcut := func(label string, shortcut walk.Shortcut, action func()) error {
@@ -302,11 +309,7 @@ func newTranslatorWindow(settings config.Settings, brandImage walk.Image) (*walk
 		return window.ShortcutActions().Add(a)
 	}
 	if err := addShortcut("Switch translation direction", walk.Shortcut{Key: walk.KeyTab}, func() {
-		from, to = to, from
-		_ = sourceLabel.SetText(languageName(from))
-		_ = targetLabel.SetText(languageName(to))
-		_ = output.SetText("")
-		_ = statusLabel.SetText("Ready to translate")
+		switchDirection()
 	}); err != nil {
 		return nil, err
 	}
@@ -332,20 +335,20 @@ func newTranslatorWindow(settings config.Settings, brandImage walk.Image) (*walk
 	if err := escape.SetShortcut(walk.Shortcut{Key: walk.KeyEscape}); err != nil {
 		return nil, err
 	}
-	escape.Triggered().Attach(func() { window.Hide() })
+	escape.Triggered().Attach(func() { hidePopup(window) })
 	if err := window.ShortcutActions().Add(escape); err != nil {
 		return nil, err
 	}
 	window.Closing().Attach(func(canceled *bool, _ walk.CloseReason) {
 		*canceled = true
-		window.Hide()
+		hidePopup(window)
 	})
 	return window, nil
 }
 
 func togglePopup(window *walk.MainWindow) {
 	if window.Visible() {
-		window.Hide()
+		hidePopup(window)
 		return
 	}
 	showPopup(window)
@@ -353,6 +356,11 @@ func togglePopup(window *walk.MainWindow) {
 
 func showPopup(window *walk.MainWindow) {
 	area := primaryMonitorWorkArea()
+	visible := window.Visible()
+	if !visible {
+		// Associate the hidden window with its target monitor before reading DPI.
+		win.SetWindowPos(window.Handle(), win.HWND_TOPMOST, int32(area.Left)+popupScreenGap, int32(area.Top)+popupScreenGap, 1, 1, win.SWP_NOACTIVATE)
+	}
 	dpi := window.DPI()
 	if dpi <= 0 {
 		dpi = defaultDPI
@@ -364,10 +372,29 @@ func showPopup(window *walk.MainWindow) {
 	x := int(area.Right) - width - popupScreenGap
 	y := int(area.Bottom) - height - popupScreenGap
 
-	_ = window.SetBoundsPixels(walk.Rectangle{X: x, Y: y, Width: width, Height: height})
-	window.Show()
+	flags := uint32(win.SWP_NOACTIVATE)
+	if visible {
+		flags |= win.SWP_SHOWWINDOW
+	}
+	win.SetWindowPos(window.Handle(), win.HWND_TOPMOST, int32(x), int32(y), int32(width), int32(height), flags)
+	if !visible && !win.AnimateWindow(window.Handle(), popupMotionMS, win.AW_BLEND|win.AW_ACTIVATE) {
+		window.Show()
+	}
+	var bounds win.RECT
+	if win.GetWindowRect(window.Handle(), &bounds) {
+		width = int(bounds.Right - bounds.Left)
+		height = int(bounds.Bottom - bounds.Top)
+		x = max(int(area.Left)+popupScreenGap, int(area.Right)-width-popupScreenGap)
+		y = max(int(area.Top)+popupScreenGap, int(area.Bottom)-height-popupScreenGap)
+	}
 	win.SetWindowPos(window.Handle(), win.HWND_TOPMOST, int32(x), int32(y), int32(width), int32(height), win.SWP_SHOWWINDOW)
 	win.SetForegroundWindow(window.Handle())
+}
+
+func hidePopup(window *walk.MainWindow) {
+	if !win.AnimateWindow(window.Handle(), popupMotionMS, win.AW_HIDE|win.AW_BLEND) {
+		window.Hide()
+	}
 }
 
 func primaryMonitorWorkArea() win.RECT {
