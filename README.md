@@ -1,6 +1,6 @@
 # TraduTray
 
-TraduTray is a small native Windows translator that lives in the notification area. Click the tray icon with either mouse button to open or hide its compact translator panel. English (US) → Portuguese (Brazil) is the default direction; use the arrow button to switch directions. Translation is provided by DeepL.
+TraduTray is a native Windows translator that lives in the notification area. Click the tray icon with either mouse button to open or hide its translator panel, or press `Ctrl+C` twice in quick succession while TraduTray is running to open it. English (US) → Portuguese (Brazil) is the default direction; use the arrow button to switch directions. Translation is provided by DeepL.
 
 The app and tray use custom artwork with overlapping speech bubbles and translation arrows. Its source is `tools/icon`, and the generated PNG is `internal/desktop/assets/tradutray.png`.
 
@@ -26,7 +26,7 @@ The `.env` file is ignored by Git. You can also provide `DEEPL_AUTH_KEY` as a pr
 go run ./cmd/tradutray run
 ```
 
-Running the executable opens the compact translator panel at the lower right of the monitor under the cursor. Clicking the tray icon with either mouse button toggles the panel. Click **Hide** to return to the tray; click **Quit (Esc)** or press **Esc** to exit. Press **Ctrl+Enter** or click **Translate** to translate. `run --background` starts hidden in the tray, which is the mode used by Windows startup.
+Running the executable opens the translator panel at the lower right of the primary monitor. Clicking the tray icon with either mouse button toggles the panel. Press **Ctrl+C** twice quickly while the app is running to open or bring the panel forward. Click **Hide (Esc)** or press **Esc** to return to the tray; click **Quit** to exit. Press **Ctrl+Enter** or click **Translate** to translate. `run --background` starts hidden in the tray, which is the mode used by Windows startup.
 
 Regenerate the app icon after changing its source:
 
@@ -66,5 +66,3 @@ internal/desktop/    Native Windows popup and notification area integration
 tools/icon/          Source for the app icon artwork
 internal/translator/ DeepL HTTP client
 ```
-
-go build -o bin/tradutray.exe ./cmd/tradutray

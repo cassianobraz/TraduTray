@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"image/png"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/cassianobraz/tradutray/internal/config"
@@ -22,9 +24,9 @@ import (
 const (
 	english        = "EN-US"
 	portuguese     = "PT-BR"
-	popupWidth     = 600
-	popupHeight    = 350
-	popupScreenGap = 12
+	popupWidth     = 760
+	popupHeight    = 510
+	popupScreenGap = 16
 	defaultDPI     = 96
 )
 
@@ -65,18 +67,24 @@ func Run(settings config.Settings, startHidden bool) error {
 	if err := tray.SetIcon(icon); err != nil {
 		return fmt.Errorf("set notification area icon: %w", err)
 	}
-	if err := tray.SetToolTip("TraduTray — English / Português"); err != nil {
+	if err := tray.SetToolTip("TraduTray - English / Português"); err != nil {
 		return fmt.Errorf("set notification area tooltip: %w", err)
 	}
 	if err := tray.SetVisible(true); err != nil {
 		return fmt.Errorf("show notification area icon: %w", err)
 	}
 
-	tray.MouseDown().Attach(func(x, y int, button walk.MouseButton) {
+	tray.MouseDown().Attach(func(_, _ int, button walk.MouseButton) {
 		if button == walk.LeftButton || button == walk.RightButton {
 			togglePopup(window)
 		}
 	})
+
+	stopHotkey, err := installDoubleCopyHotkey(window)
+	if err != nil {
+		return fmt.Errorf("install Ctrl+C twice shortcut: %w", err)
+	}
+	defer stopHotkey()
 
 	if !startHidden {
 		showPopup(window)
@@ -93,62 +101,78 @@ func newTranslatorWindow(settings config.Settings) (*walk.MainWindow, error) {
 	var translateButton *walk.PushButton
 	from, to := english, portuguese
 	client := translator.NewClient(settings.DeepLAPIURL, settings.DeepLAuthKey)
-	statusText := "Ready"
+	statusText := "Ready to translate"
 	if settings.DeepLAuthKey == "" {
-		statusText = "DEEPL_AUTH_KEY was not loaded. Check your .env file."
+		statusText = "Add DEEPL_AUTH_KEY to your .env file to enable translation."
 	}
 
 	windowDefinition := declarative.MainWindow{
 		AssignTo: &window,
 		Title:    "TraduTray",
 		Size:     declarative.Size{Width: popupWidth, Height: popupHeight},
+		MinSize:  declarative.Size{Width: 560, Height: 390},
 		Font:     declarative.Font{Family: "Segoe UI", PointSize: 10},
 		Visible:  false,
-		Layout:   declarative.VBox{Margins: declarative.Margins{Left: 12, Top: 10, Right: 12, Bottom: 10}, Spacing: 8},
+		Layout:   declarative.VBox{Margins: declarative.Margins{Left: 24, Top: 20, Right: 24, Bottom: 18}, Spacing: 15},
 		Children: []declarative.Widget{
 			declarative.Composite{
-				Layout: declarative.HBox{Spacing: 8},
+				Layout: declarative.HBox{Spacing: 12},
 				Children: []declarative.Widget{
-					declarative.Label{AssignTo: &sourceLabel, Text: languageName(from), StretchFactor: 1},
-					declarative.PushButton{Text: "⇄", MinSize: declarative.Size{Width: 42}, OnClicked: func() {
+					declarative.Composite{
+						StretchFactor: 1,
+						Layout:        declarative.VBox{Spacing: 3},
+						Children: []declarative.Widget{
+							declarative.Label{Text: "TraduTray", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 18}, TextColor: walk.RGB(31, 41, 55)},
+							declarative.Label{Text: "Traduza com rapidez, sem sair do que está fazendo.", TextColor: walk.RGB(107, 114, 128)},
+						},
+					},
+					declarative.PushButton{Text: "Hide (Esc)", OnClicked: func() { window.Hide() }},
+				},
+			},
+			declarative.Composite{
+				Layout: declarative.HBox{Spacing: 10},
+				Children: []declarative.Widget{
+					declarative.Label{AssignTo: &sourceLabel, Text: languageName(from), Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 10}, TextColor: walk.RGB(37, 99, 235), StretchFactor: 1},
+					declarative.PushButton{Text: "⇄", MinSize: declarative.Size{Width: 44}, OnClicked: func() {
 						from, to = to, from
 						_ = sourceLabel.SetText(languageName(from))
 						_ = targetLabel.SetText(languageName(to))
 						_ = output.SetText("")
+						_ = statusLabel.SetText("Ready to translate")
 					}},
-					declarative.Label{AssignTo: &targetLabel, Text: languageName(to), StretchFactor: 1},
-					declarative.PushButton{Text: "Hide", OnClicked: func() { window.Hide() }},
+					declarative.Label{AssignTo: &targetLabel, Text: languageName(to), Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 10}, TextColor: walk.RGB(37, 99, 235), StretchFactor: 1},
 				},
 			},
 			declarative.Composite{
-				Layout: declarative.HBox{Spacing: 8},
+				Layout: declarative.HBox{Spacing: 14},
 				Children: []declarative.Widget{
 					declarative.Composite{
 						StretchFactor: 1,
-						Layout:        declarative.VBox{Spacing: 4},
+						Layout:        declarative.VBox{Spacing: 8},
 						Children: []declarative.Widget{
-							declarative.Label{Text: "Text to translate"},
-							declarative.TextEdit{AssignTo: &input, MinSize: declarative.Size{Width: 140, Height: 120}, VScroll: true, StretchFactor: 1},
+							declarative.Label{Text: "TEXT TO TRANSLATE", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 9}, TextColor: walk.RGB(107, 114, 128)},
+							declarative.TextEdit{AssignTo: &input, MinSize: declarative.Size{Width: 220, Height: 220}, VScroll: true, StretchFactor: 1, Font: declarative.Font{Family: "Segoe UI", PointSize: 11}, Background: declarative.SolidColorBrush{Color: walk.RGB(255, 255, 255)}, TextColor: walk.RGB(31, 41, 55)},
 						},
 					},
 					declarative.Composite{
 						StretchFactor: 1,
-						Layout:        declarative.VBox{Spacing: 4},
+						Layout:        declarative.VBox{Spacing: 8},
 						Children: []declarative.Widget{
-							declarative.Label{Text: "Translation"},
-							declarative.TextEdit{AssignTo: &output, MinSize: declarative.Size{Width: 140, Height: 120}, ReadOnly: true, VScroll: true, StretchFactor: 1},
+							declarative.Label{Text: "TRANSLATION", Font: declarative.Font{Family: "Segoe UI Semibold", PointSize: 9}, TextColor: walk.RGB(107, 114, 128)},
+							declarative.TextEdit{AssignTo: &output, MinSize: declarative.Size{Width: 220, Height: 220}, ReadOnly: true, VScroll: true, StretchFactor: 1, Font: declarative.Font{Family: "Segoe UI", PointSize: 11}, Background: declarative.SolidColorBrush{Color: walk.RGB(245, 247, 250)}, TextColor: walk.RGB(31, 41, 55)},
 						},
 					},
 				},
 			},
 			declarative.Composite{
-				Layout: declarative.HBox{Spacing: 8},
+				Layout: declarative.HBox{Spacing: 10},
 				Children: []declarative.Widget{
-					declarative.Label{AssignTo: &statusLabel, Text: statusText, StretchFactor: 1},
-					declarative.PushButton{AssignTo: &translateButton, Text: "Translate (Ctrl+Enter)"},
-					declarative.PushButton{Text: "Quit (Esc)", OnClicked: func() { walk.App().Exit(0) }},
+					declarative.Label{AssignTo: &statusLabel, Text: statusText, TextColor: walk.RGB(107, 114, 128), StretchFactor: 1},
+					declarative.PushButton{AssignTo: &translateButton, Text: "Translate  ·  Ctrl+Enter", MinSize: declarative.Size{Width: 170}, OnClicked: func() {}},
+					declarative.PushButton{Text: "Quit", OnClicked: func() { walk.App().Exit(0) }},
 				},
 			},
+			declarative.Label{Text: "Tip: press Ctrl+C twice anywhere to open TraduTray.", TextColor: walk.RGB(148, 163, 184), Font: declarative.Font{Family: "Segoe UI", PointSize: 9}},
 		},
 	}
 
@@ -157,16 +181,16 @@ func newTranslatorWindow(settings config.Settings) (*walk.MainWindow, error) {
 	}
 	translate := func() {
 		if settings.DeepLAuthKey == "" {
-			_ = statusLabel.SetText("DEEPL_AUTH_KEY was not loaded. Check your .env file.")
+			_ = statusLabel.SetText("Add DEEPL_AUTH_KEY to your .env file to enable translation.")
 			return
 		}
 		text := strings.TrimSpace(input.Text())
 		if text == "" {
-			_ = statusLabel.SetText("Enter text to translate")
+			_ = statusLabel.SetText("Enter some text to translate.")
 			return
 		}
 		translateButton.SetEnabled(false)
-		_ = statusLabel.SetText("Translating...")
+		_ = statusLabel.SetText("Translating…")
 		source, target := deeplSourceCode(from), to
 		go func() {
 			translated, err := client.Translate(context.Background(), text, source, target)
@@ -200,7 +224,7 @@ func newTranslatorWindow(settings config.Settings) (*walk.MainWindow, error) {
 	if err := escape.SetShortcut(walk.Shortcut{Key: walk.KeyEscape}); err != nil {
 		return nil, err
 	}
-	escape.Triggered().Attach(func() { walk.App().Exit(0) })
+	escape.Triggered().Attach(func() { window.Hide() })
 	if err := window.ShortcutActions().Add(escape); err != nil {
 		return nil, err
 	}
@@ -255,17 +279,10 @@ func primaryMonitorWorkArea() win.RECT {
 	if found {
 		return primary
 	}
-	return win.RECT{
-		Left:   0,
-		Top:    0,
-		Right:  win.GetSystemMetrics(win.SM_CXSCREEN),
-		Bottom: win.GetSystemMetrics(win.SM_CYSCREEN),
-	}
+	return win.RECT{Left: 0, Top: 0, Right: win.GetSystemMetrics(win.SM_CXSCREEN), Bottom: win.GetSystemMetrics(win.SM_CYSCREEN)}
 }
 
-func scaleForDPI(value, dpi int) int {
-	return (value*dpi + defaultDPI/2) / defaultDPI
-}
+func scaleForDPI(value, dpi int) int { return (value*dpi + defaultDPI/2) / defaultDPI }
 
 func languageName(code string) string {
 	if code == english {
@@ -279,4 +296,77 @@ func deeplSourceCode(code string) string {
 		return "EN"
 	}
 	return "PT"
+}
+
+const (
+	whKeyboardLL = 13
+	wmKeyDown    = 0x0100
+	wmSysKeyDown = 0x0104
+	wmKeyUp      = 0x0101
+	wmSysKeyUp   = 0x0105
+	vkC          = 0x43
+	vkLControl   = 0xA2
+	vkRControl   = 0xA3
+)
+
+type keyboardEvent struct {
+	VKCode    uint32
+	ScanCode  uint32
+	Flags     uint32
+	Time      uint32
+	ExtraInfo uintptr
+}
+
+func installDoubleCopyHotkey(window *walk.MainWindow) (func(), error) {
+	user32 := syscall.NewLazyDLL("user32.dll")
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	setHook := user32.NewProc("SetWindowsHookExW")
+	callNext := user32.NewProc("CallNextHookEx")
+	unhook := user32.NewProc("UnhookWindowsHookEx")
+	getAsyncKeyState := user32.NewProc("GetAsyncKeyState")
+	getModuleHandle := kernel32.NewProc("GetModuleHandleW")
+	var lastCopy atomic.Int64
+	var cDown atomic.Bool
+	callback := syscall.NewCallback(func(code int, message uintptr, data uintptr) uintptr {
+		if code >= 0 {
+			key := (*keyboardEvent)(unsafe.Pointer(data))
+			if message == wmKeyUp || message == wmSysKeyUp {
+				if key.VKCode == vkC {
+					cDown.Store(false)
+				}
+			} else if message == wmKeyDown || message == wmSysKeyDown {
+				if key.VKCode == vkC && !cDown.Swap(true) {
+					left, _, _ := getAsyncKeyState.Call(uintptr(vkLControl))
+					right, _, _ := getAsyncKeyState.Call(uintptr(vkRControl))
+					if int16(left) < 0 || int16(right) < 0 {
+						now := time.Now().UnixMilli()
+						previous := lastCopy.Swap(now)
+						if previous > 0 && now-previous <= 650 {
+							window.Synchronize(func() { showPopup(window) })
+							lastCopy.Store(0)
+						}
+					} else {
+						lastCopy.Store(0)
+					}
+				}
+			}
+		}
+		result, _, _ := callNext.Call(0, uintptr(code), message, data)
+		return result
+	})
+	module, _, moduleErr := getModuleHandle.Call(0)
+	if module == 0 {
+		if moduleErr == nil {
+			moduleErr = fmt.Errorf("Windows did not return the application module handle")
+		}
+		return nil, moduleErr
+	}
+	hook, _, callErr := setHook.Call(whKeyboardLL, callback, module, 0)
+	if hook == 0 {
+		if callErr == nil {
+			callErr = fmt.Errorf("Windows did not return a keyboard hook handle")
+		}
+		return nil, callErr
+	}
+	return func() { _, _, _ = unhook.Call(hook) }, nil
 }
