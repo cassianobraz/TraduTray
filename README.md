@@ -26,7 +26,7 @@ The `.env` file is ignored by Git. You can also provide `DEEPL_AUTH_KEY` as a pr
 go run ./cmd/tradutray run
 ```
 
-Running the executable opens the translator panel at the lower right of the primary monitor. Clicking the tray icon with either mouse button toggles the panel. Press **Ctrl+C** twice quickly while the app is running to open or bring the panel forward. Click **Hide (Esc)** or press **Esc** to return to the tray; click **Quit** to exit. Press **Ctrl+Enter** or click **Translate** to translate. `run --background` starts hidden in the tray, which is the mode used by Windows startup.
+Running the executable opens the translator panel at the lower right of the primary monitor. Clicking the tray icon with either mouse button toggles the panel. Press **Ctrl+C** twice quickly while the app is running to open or bring the panel forward. Click **Hide (Esc)** or press **Esc** to return to the tray; click **Quit** to exit. Press **Tab** to switch the translation direction, **Ctrl+H** to open or close the current session history, and **Ctrl+Enter** or click **Translate** to translate. History is kept in memory for the current run and clears when TraduTray exits. `run --background` starts hidden in the tray, which is the mode used by Windows startup.
 
 Regenerate the app icon after changing its source:
 

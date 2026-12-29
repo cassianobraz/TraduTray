@@ -6,3 +6,4 @@
 /.gocache/
 *.syso
 !cmd/tradutray/tradutray_windows_amd64.syso
+.idea
